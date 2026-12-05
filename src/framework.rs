@@ -37,10 +37,10 @@ pub struct DayError(DayErrorKind);
 
 #[derive(Debug, Error)]
 enum DayErrorKind {
-    #[error("invalid input at line {line}:{column}: {message}\n\n{line_content}\n{indicator}", indicator = " ".repeat(*.column as usize - 1) + "^")]
+    #[error("invalid input at line {line}:{column}: {message}\n\n{line_content}\n{indicator}", indicator = " ".repeat(*.column as usize) + "^")]
     InvalidInput {
-        line: u32,
-        column: u32,
+        line: usize,
+        column: usize,
         message: String,
         line_content: String,
     },
@@ -86,8 +86,8 @@ pub enum RunError {
     #[error("Execution error: {0}")]
     ExecutionError(#[source] DayError),
 
-    #[error("IO error: {0}")]
-    IoError(String),
+    #[error("Data error: {0}")]
+    DataError(String),
 
     #[error(
         "Implementation fault: day function called context.result() {count} when running {expected}",
@@ -111,7 +111,7 @@ impl From<DayError> for RunError {
     fn from(error: DayError) -> Self {
         match error.0 {
             DayErrorKind::InvalidResultCount { call_count, part } => Self::InvalidResultCount { call_count, part },
-            DayErrorKind::IoError(error) => Self::IoError(error),
+            DayErrorKind::IoError(error) => Self::DataError(error),
             DayErrorKind::ImplementationFault(message) => Self::ImplementationFault(message),
             DayErrorKind::PartOneFinished => panic!("part-one completion signal escaped the runner"),
             other => Self::ExecutionError(DayError(other)),
@@ -142,23 +142,28 @@ impl Context<'_> {
         }
     }
 
-    /// Marks invalid input found at given 1-indexed line and column.
+    /// Marks invalid input found at given 0-indexed line and column.
+    ///
     /// Considers `self.input` to be the input, _except_ if `self.example2` is `Some`
     /// and `context.result()` has been called, allowing to report errors in the second example.
-    pub fn err_invalid_input(&self, line: u32, column: u32, message: impl Into<String>) -> DayError {
-        let input = if self.result_count > 0 { self.example2.unwrap_or(self.input) } else { self.input };
+    pub fn err_invalid_input(&self, line: usize, column: usize, message: impl Into<String>) -> DayError {
+        let input = if self.result_count > 0 {
+            self.example2.unwrap_or(self.input)
+        } else {
+            self.input
+        };
         let lines = input.lines().collect::<Vec<_>>();
-        if line == 0 || line as usize > lines.len() {
+        if line >= lines.len() {
             return DayError(DayErrorKind::ImplementationFault(format!(
-                "context.err_invalid_input() called with line {line} out of bounds: must be between 1 and {}",
-                lines.len()
+                "context.err_invalid_input() called with line {line} out of bounds: must be between 0 and {}",
+                lines.len() - 1
             )));
         }
-        let line_content = lines[line as usize - 1];
-        if column == 0 || column as usize > line_content.len() + 1 {
+        let line_content = lines[line];
+        if column > line_content.len() {
             return DayError(DayErrorKind::ImplementationFault(format!(
-                "context.err_invalid_input() called with column {column} out of bounds for line {line}: must be between 1 and {}",
-                line_content.len() + 1
+                "context.err_invalid_input() called with column {column} out of bounds for line {line}: must be between 0 and {}",
+                line_content.len()
             )));
         }
         DayError(DayErrorKind::InvalidInput {
@@ -211,21 +216,33 @@ pub fn run_all(run_type: RunType) -> Result<(), RunError> {
 
 fn run_day(day_num: u8, day: &DayInfo, part: Part, run_type: RunType) -> Result<(), RunError> {
     let path = Path::new("data").join(day_num.to_string());
-    let input = match run_type {
-        Examples => read_input(&path.join("example.txt"))?,
-        Full => read_input(&path.join("input.txt"))?,
+    let example_path = path.join("example.txt");
+    let example2_path = path.join("example2.txt");
+    let input_path = path.join("input.txt");
+    let input_path = match run_type {
+        Examples => example_path,
+        Full => input_path,
     };
+    let input = read_input(&input_path)?;
+    if input.trim().is_empty() {
+        return Err(RunError::DataError(format!("input file {input_path:?} is blank")));
+    }
     let example2 = match run_type {
-        Examples => read_input_optional(&path.join("example2.txt"))?,
+        Examples => read_input_optional(&example2_path)?,
         Full => None,
     };
+    if let Some(content) = &example2
+        && content.trim().is_empty()
+    {
+        return Err(RunError::DataError(format!("input file {example2_path:?} is blank")));
+    }
 
     let mut output: Box<dyn Write> = match run_type {
         Examples => Box::new(stdout()),
         Full => {
             let output_path = path.join("output.txt");
             let output_file = File::create(&output_path)
-                .map_err(|err| RunError::IoError(format!("could not create output file {output_path:?}: {err}")))?;
+                .map_err(|err| RunError::DataError(format!("could not create output file {output_path:?}: {err}")))?;
             Box::new(TeeWriter::new(output_file, stdout()))
         }
     };
@@ -246,8 +263,8 @@ fn run_day(day_num: u8, day: &DayInfo, part: Part, run_type: RunType) -> Result<
     let time = Instant::now();
     let result = (context.day.run)(&mut context);
     // Marker error to prevent part 2 from running in part 1 mode, ignore it
-    if let Err(DayError(DayErrorKind::PartOneFinished)) = result {}
-    else {
+    if let Err(DayError(DayErrorKind::PartOneFinished)) = result {
+    } else {
         result?;
     }
     match context.part {
@@ -262,7 +279,7 @@ fn run_day(day_num: u8, day: &DayInfo, part: Part, run_type: RunType) -> Result<
         _ => {
             println!("### done in {:?}\n", time.elapsed());
             Ok(())
-        },
+        }
     }
 }
 
@@ -271,13 +288,13 @@ fn read_input_optional(path: &Path) -> Result<Option<String>, RunError> {
     let mut file = match File::open(path) {
         Ok(file) => file,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(RunError::IoError(format!("could not open file {path:?}: {err}"))),
+        Err(err) => return Err(RunError::DataError(format!("could not open file {path:?}: {err}"))),
     };
     file.read_to_string(&mut input)
-        .map_err(|err| RunError::IoError(format!("could not read file {path:?}: {err}")))?;
+        .map_err(|err| RunError::DataError(format!("could not read file {path:?}: {err}")))?;
     Ok(Some(input))
 }
 
 fn read_input(path: &Path) -> Result<String, RunError> {
-    read_input_optional(path)?.ok_or_else(|| RunError::IoError(format!("file {path:?} was not found")))
+    read_input_optional(path)?.ok_or_else(|| RunError::DataError(format!("file {path:?} was not found")))
 }

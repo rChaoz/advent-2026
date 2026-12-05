@@ -1,5 +1,4 @@
 use std::collections::hash_map::Entry;
-use crate::days::util::ContextUtils;
 use crate::{Context, DayError, DayResult};
 use itertools::Itertools;
 
@@ -8,10 +7,11 @@ pub const NAME: &str = "Fulminating Farmland";
 const WAYPOINTS: [char; 6] = ['r', 'o', 'y', 'g', 'b', 'v'];
 const WAYPOINT_COUNT: u32 = WAYPOINTS.len() as u32;
 
-fn parse<'a>(context: &Context, mut lines: impl Iterator<Item = (u32, &'a str)>) -> Result<Vec<u32>, DayError> {
-    let (_, program) = lines.next().unwrap();
+fn parse<'a>(context: &Context, input: &str) -> Result<Vec<u32>, DayError> {
+    let mut lines = input.lines();
+    let program = lines.next().unwrap();
     if lines.next().is_some() {
-        return Err(context.err_invalid_input(2, 1, "expected single line of input"));
+        return Err(context.err_invalid_input(1, 0, "expected single line of input"));
     }
     program
         .chars()
@@ -23,10 +23,10 @@ fn parse<'a>(context: &Context, mut lines: impl Iterator<Item = (u32, &'a str)>)
                 .map(|pos| pos as u32)
                 .ok_or_else(|| {
                     context.err_invalid_input(
-                        1,
-                        index as u32 + 1,
+                        0,
+                        index,
                         format!(
-                            "unknown waypoint: {char}, should be one of: {}",
+                            "unknown waypoint, should be one of: {}",
                             WAYPOINTS.iter().join(", ")
                         ),
                     )
@@ -45,7 +45,7 @@ fn distance_between(current: u32, target: u32) -> u32 {
 
 pub fn run(context: &mut Context) -> DayResult {
     // Part 1
-    let mut program = parse(context, context.input_lines()?)?;
+    let mut program = parse(context, context.input)?;
     context.result(
         program
             .iter()
@@ -56,8 +56,8 @@ pub fn run(context: &mut Context) -> DayResult {
     )?;
 
     // Part 2
-    if let Some(lines) = context.input_lines2()? {
-        program = parse(context, lines)?;
+    if let Some(input) = context.example2 {
+        program = parse(context, input)?;
     }
 
     let mut counts = program.into_iter().counts();

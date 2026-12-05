@@ -16,7 +16,6 @@ Each day file should have the format:
 
 ```rust
 use std::ops::Mul;
-use crate::days::util::ContextUtils;
 use crate::{Context, DayResult};
 use itertools::Itertools;
 
@@ -24,7 +23,6 @@ pub const NAME: &str = "<Day Name>";
 
 pub fn run(context: &mut Context) -> DayResult {
     // parsing...
-    // utility functions are provided on context for parsing line-by-line and reporting errors
 
     // implementation...
     // part 1 result
@@ -46,13 +44,13 @@ Run the app and follow the instructions to run the solution(s). You can run all 
 
 ```rust
 // Part 1
-let mut data = parse(context, context.input_lines()?)?;
+let mut data = parse(context, context.input)?;
 // implementation...
 context.result(123)?;
 
 // Part 2
-if let Some(lines) = context.input_lines2()? {
-    data = parse(context, lines)?;
+if let Some(input) = context.example2 {
+    data = parse(context, input)?;
 }
 // implementation...
 context.result(456)?;

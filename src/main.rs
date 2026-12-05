@@ -36,9 +36,7 @@ fn run() -> Result<(), String> {
                 "f" => Full,
                 "e" => Examples,
                 mode => {
-                    return Err(format!(
-                        "Invalid mode '{mode}' for all days, must be one of 'f', 'e'"
-                    ));
+                    return Err(format!("Invalid mode '{mode}' for all days, must be one of 'f', 'e'"));
                 }
             })
             .map_err(|err| err.to_string());
