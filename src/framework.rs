@@ -45,7 +45,7 @@ enum DayErrorKind {
         line_content: String,
     },
 
-    #[error("error: {0}")]
+    #[error("{0}")]
     GenericError(String),
 
     // Mapped directly to RunError, display not used
@@ -142,14 +142,11 @@ impl Context<'_> {
         }
     }
 
-    /// Marks invalid input found at given line and column in [self.input], 1-indexed.
+    /// Marks invalid input found at given 1-indexed line and column.
+    /// Considers `self.input` to be the input, _except_ if `self.example2` is `Some`
+    /// and `context.result()` has been called, allowing to report errors in the second example.
     pub fn err_invalid_input(&self, line: u32, column: u32, message: impl Into<String>) -> DayError {
-        Context::err_invalid_input_in(self.input, line, column, message)
-    }
-
-    /// Marks invalid input found at given line and column in given input, 1-indexed.
-    /// Prefer [Context::err_invalid_input] unless the invalid input is in example 2 text.
-    pub fn err_invalid_input_in(input: &str, line: u32, column: u32, message: impl Into<String>) -> DayError {
+        let input = if self.result_count > 0 { self.example2.unwrap_or(self.input) } else { self.input };
         let lines = input.lines().collect::<Vec<_>>();
         if line == 0 || line as usize > lines.len() {
             return DayError(DayErrorKind::ImplementationFault(format!(
@@ -172,7 +169,7 @@ impl Context<'_> {
         })
     }
 
-    // Reports a generic error
+    /// Reports a generic error, stopping execution with a message
     pub fn err_generic(&self, message: impl Into<String>) -> DayError {
         DayError(DayErrorKind::GenericError(message.into()))
     }
@@ -253,7 +250,6 @@ fn run_day(day_num: u8, day: &DayInfo, part: Part, run_type: RunType) -> Result<
     else {
         result?;
     }
-    println!("### done in {:?}\n", time.elapsed());
     match context.part {
         One | Both if context.result_count == 0 || context.result_count > 2 => Err(RunError::InvalidResultCount {
             call_count: context.result_count,
@@ -263,7 +259,10 @@ fn run_day(day_num: u8, day: &DayInfo, part: Part, run_type: RunType) -> Result<
             call_count: context.result_count,
             part: context.part,
         }),
-        _ => Ok(()),
+        _ => {
+            println!("### done in {:?}\n", time.elapsed());
+            Ok(())
+        },
     }
 }
 
