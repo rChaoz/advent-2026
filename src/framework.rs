@@ -57,6 +57,9 @@ enum DayErrorKind {
 
     #[error("internal error: {self:?}")]
     ImplementationFault(String),
+
+    #[error("internal control flow: part one finished")]
+    PartOneFinished,
 }
 
 pub struct Context<'a> {
@@ -110,14 +113,15 @@ impl From<DayError> for RunError {
             DayErrorKind::InvalidResultCount { call_count, part } => Self::InvalidResultCount { call_count, part },
             DayErrorKind::IoError(error) => Self::IoError(error),
             DayErrorKind::ImplementationFault(message) => Self::ImplementationFault(message),
+            DayErrorKind::PartOneFinished => panic!("part-one completion signal escaped the runner"),
             other => Self::ExecutionError(DayError(other)),
         }
     }
 }
 
 impl Context<'_> {
-    /// Provide the final result, must be called twice by the day function (once for each part)
-    /// When [part](self.part) is [One], does nothing on the second call, which may be omitted.
+    /// Provide the final result, must be called twice by the day function (once for each part).
+    /// In [part](self.part) one mode, propagate the first call with `?` to stop before part two runs.
     pub fn result<T: Display>(&mut self, result: T) -> Result<(), DayError> {
         self.result_count += 1;
         if self.result_count > 2 {
@@ -126,11 +130,16 @@ impl Context<'_> {
                 part: self.part,
             }));
         }
+        // Avoid printing in case the PartOneFinished error is swallowed
         if self.part != One || self.result_count != 2 {
             writeln!(self.output, "Part {} result: {}", self.result_count, result)
                 .map_err(|error| DayError(DayErrorKind::IoError(format!("could not write output: {error}"))))?;
         }
-        Ok(())
+        if self.part == One && self.result_count == 1 {
+            Err(DayError(DayErrorKind::PartOneFinished))
+        } else {
+            Ok(())
+        }
     }
 
     /// Marks invalid input found at given line and column in [self.input], 1-indexed.
@@ -238,7 +247,12 @@ fn run_day(day_num: u8, day: &DayInfo, part: Part, run_type: RunType) -> Result<
         Both => println!("## Running both parts"),
     }
     let time = Instant::now();
-    (context.day.run)(&mut context)?;
+    let result = (context.day.run)(&mut context);
+    // Marker error to prevent part 2 from running in part 1 mode, ignore it
+    if let Err(DayError(DayErrorKind::PartOneFinished)) = result {}
+    else {
+        result?;
+    }
     println!("### done in {:?}\n", time.elapsed());
     match context.part {
         One | Both if context.result_count == 0 || context.result_count > 2 => Err(RunError::InvalidResultCount {
