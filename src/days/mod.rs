@@ -1,3 +1,5 @@
+mod util;
+
 use crate::DayInfo;
 
 macro_rules! days {

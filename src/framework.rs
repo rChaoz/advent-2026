@@ -37,8 +37,13 @@ pub struct DayError(DayErrorKind);
 
 #[derive(Debug, Error)]
 enum DayErrorKind {
-    #[error("invalid input at line {line}:{column}: {message}")]
-    InvalidInput { line: u32, column: u32, message: String },
+    #[error("invalid input at line {line}:{column}: {message}\n\n{line_content}\n{indicator}", indicator = " ".repeat(*.column as usize - 1) + "^")]
+    InvalidInput {
+        line: u32,
+        column: u32,
+        message: String,
+        line_content: String,
+    },
 
     #[error("error: {0}")]
     GenericError(String),
@@ -49,20 +54,9 @@ enum DayErrorKind {
 
     #[error("internal error: {self:?}")]
     IoError(String),
-}
 
-impl DayError {
-    pub fn invalid_input(line: u32, column: u32, message: impl Into<String>) -> Self {
-        Self(DayErrorKind::InvalidInput {
-            line,
-            column,
-            message: message.into(),
-        })
-    }
-
-    pub fn generic_error(message: impl Into<String>) -> Self {
-        Self(DayErrorKind::GenericError(message.into()))
-    }
+    #[error("internal error: {self:?}")]
+    ImplementationFault(String),
 }
 
 pub struct Context<'a> {
@@ -105,6 +99,9 @@ pub enum RunError {
         },
     )]
     InvalidResultCount { call_count: u8, part: Part },
+
+    #[error("Implementation fault: {0}")]
+    ImplementationFault(String),
 }
 
 impl From<DayError> for RunError {
@@ -112,6 +109,7 @@ impl From<DayError> for RunError {
         match error.0 {
             DayErrorKind::InvalidResultCount { call_count, part } => Self::InvalidResultCount { call_count, part },
             DayErrorKind::IoError(error) => Self::IoError(error),
+            DayErrorKind::ImplementationFault(message) => Self::ImplementationFault(message),
             other => Self::ExecutionError(DayError(other)),
         }
     }
@@ -133,6 +131,41 @@ impl Context<'_> {
                 .map_err(|error| DayError(DayErrorKind::IoError(format!("could not write output: {error}"))))?;
         }
         Ok(())
+    }
+
+    /// Marks invalid input found at given line and column in [self.input], 1-indexed.
+    pub fn err_invalid_input(&self, line: u32, column: u32, message: impl Into<String>) -> DayError {
+        Context::err_invalid_input_in(self.input, line, column, message)
+    }
+
+    /// Marks invalid input found at given line and column in given input, 1-indexed.
+    /// Prefer [Context::err_invalid_input] unless the invalid input is in example 2 text.
+    pub fn err_invalid_input_in(input: &str, line: u32, column: u32, message: impl Into<String>) -> DayError {
+        let lines = input.lines().collect::<Vec<_>>();
+        if line == 0 || line as usize > lines.len() {
+            return DayError(DayErrorKind::ImplementationFault(format!(
+                "context.err_invalid_input() called with line {line} out of bounds: must be between 1 and {}",
+                lines.len()
+            )));
+        }
+        let line_content = lines[line as usize - 1];
+        if column == 0 || column as usize > line_content.len() + 1 {
+            return DayError(DayErrorKind::ImplementationFault(format!(
+                "context.err_invalid_input() called with column {column} out of bounds for line {line}: must be between 1 and {}",
+                line_content.len() + 1
+            )));
+        }
+        DayError(DayErrorKind::InvalidInput {
+            line,
+            column,
+            message: message.into(),
+            line_content: line_content.to_string(),
+        })
+    }
+
+    // Reports a generic error
+    pub fn err_generic(&self, message: impl Into<String>) -> DayError {
+        DayError(DayErrorKind::GenericError(message.into()))
     }
 }
 
