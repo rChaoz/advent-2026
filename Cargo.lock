@@ -15,11 +15,32 @@ dependencies = [
 name = "aoc-2026"
 version = "0.1.0"
 dependencies = [
+ "displaythis",
  "io_tee",
  "itertools",
  "regex",
  "seq-macro",
  "thiserror",
+]
+
+[[package]]
+name = "displaythis"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c79ff0a3e7b4ffc7e8f3a3879c5a9ba81c68c89a8ede2e2c246eb699c48b0615"
+dependencies = [
+ "displaythis-impl",
+]
+
+[[package]]
+name = "displaythis-impl"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f4b44e0b83e5704496829d7153dad68dd0bb07ebff3d4c36bfd482ba950a842"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 1.0.109",
 ]
 
 [[package]]
@@ -104,6 +125,17 @@ checksum = "1bc711410fbe7399f390ca1c3b60ad0f53f80e95c5eb935e52268a0e2cd49acc"
 
 [[package]]
 name = "syn"
+version = "1.0.109"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "unicode-ident",
+]
+
+[[package]]
+name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
@@ -130,7 +162,7 @@ checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn",
+ "syn 3.0.10",
 ]
 
 [[package]]
