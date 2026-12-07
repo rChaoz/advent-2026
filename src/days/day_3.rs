@@ -76,7 +76,7 @@ pub fn run(context: &mut Context) -> DayResult {
     // Considering that each coordinate must be >= 0:
     // p3: d2 <= j + d1
     // p4: d2 <= j
-    // Considering that each coordinate must be < max_j/max_i (`row.len()` / `map.len()`):
+    // Considering that each coordinate must be < max_j / max_i (`row.len()` / `map.len()`):
     // p2:  d1 < max_j - j      ; d2 < max_i - i
     // p3:  d2 > j + d1 - max_j ; d2 < max_i - i - d1
     // p4:  d2 > j - max_j      ; d1 < max_i - i
