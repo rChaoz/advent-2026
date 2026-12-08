@@ -145,6 +145,7 @@ fn create_grid(context: &Context, adj: &HashMap<u32, Vec<u32>>) -> Result<Vec<Ve
         }
     }
 
+    // Print grid
     #[cfg(debug_assertions)]
     if context.run_type == RunType::Examples {
         let sep = "|  ".repeat(grid.len() - 1) + "|";
@@ -187,7 +188,6 @@ pub fn run(context: &mut Context) -> DayResult {
         RunType::Examples => [(0, 0), (11, 20), (10, 22), (12, 20)],
         RunType::Full => [(0, 0), (47, 30), (29, 59), (56, 35)],
     };
-    // (2, 1) ; (1, 3) ; (3, 1)
     let target: u32 = match context.run_type {
         RunType::Examples => 7,
         RunType::Full => 2026,

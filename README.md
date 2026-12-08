@@ -4,7 +4,7 @@ In Rust. Contains a framework to allow easily implementing solutions.
 Focuses on idiomatic Rust, including proper error handling: invalid inputs should never panic.
 Additionally, the solutions focus on readability and explainability.
 
-# Usage
+## Usage
 
 To use as a framework, simply delete `src/days/day_*.rs` and replace with your own solutions.
 
