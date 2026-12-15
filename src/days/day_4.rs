@@ -7,8 +7,9 @@ pub const NAME: &str = "Perilous Pier";
 const COLORS: [char; 6] = ['r', 'o', 'y', 'g', 'b', 'v'];
 const UNKNOWN: char = '?';
 
-fn parse(context: &Context, input: &str) -> Result<Vec<Vec<char>>, DayError> {
-    input
+fn parse(context: &Context) -> Result<Vec<Vec<char>>, DayError> {
+    context
+        .input
         .lines()
         .enumerate()
         .map(|(i, line)| {
@@ -102,21 +103,22 @@ fn find_shortest_instructions_2(barcode: &Vec<char>) -> u32 {
 }
 
 pub fn run(context: &mut Context) -> DayResult {
-    // Part 1
-    let mut barcodes = parse(context, context.input)?;
-    context.result(
-        barcodes
-            .iter()
-            .map(|barcode| find_shortest_instructions(barcode))
-            .reduce(u32::add)
-            .unwrap(),
-    )?;
+    // Shared parsing
+    let barcodes = parse(context)?;
+    if context.should_run_part1() {
+        context.result(
+            barcodes
+                .iter()
+                .map(|barcode| find_shortest_instructions(barcode))
+                .reduce(u32::add)
+                .unwrap(),
+        )?;
+    }
 
     // Part 2
-    if let Some(input) = context.example2 {
-        barcodes = parse(context, input)?;
+    if context.should_run_part2() {
+        context.result(find_shortest_instructions_2(&barcodes.concat()))?;
     }
-    context.result(find_shortest_instructions_2(&barcodes.concat()))?;
 
     Ok(())
 }

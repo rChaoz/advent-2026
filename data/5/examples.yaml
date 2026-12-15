@@ -1,0 +1,5 @@
+examples:
+  - input: |
+      [9] [*9] [/2] [1->9] [oct] [bksp]
+    part1: 4268
+    part2: 35332647

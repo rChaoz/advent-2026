@@ -8,7 +8,7 @@ seq-macro = "0.3.6"
 io_tee = "0.1.1"
 thiserror = "2.0.21"
 displaythis = "1.0.23"
-itertools = "0.15.0"
+itertools = "0.16.0"
 regex = "1.13.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_yaml = "0.9"

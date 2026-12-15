@@ -8,9 +8,9 @@ pub const NAME: &str = "Obscured Airfield";
 type Coords = (i32, i32);
 type Coords3 = [Coords; 4];
 
-fn parse(context: &Context, input: &str) -> Result<HashMap<u32, Vec<u32>>, DayError> {
+fn parse(context: &Context) -> Result<HashMap<u32, Vec<u32>>, DayError> {
     let mut adj: HashMap<u32, Vec<u32>> = HashMap::new();
-    for (i, line) in input.lines().enumerate() {
+    for (i, line) in context.input.lines().enumerate() {
         let col = |s: &str| s.as_ptr() as usize - line.as_ptr() as usize;
         let mut add_connection = |from: u32, to: u32| {
             let vec = adj.entry(from).or_default();
@@ -160,81 +160,86 @@ fn create_grid(context: &Context, adj: &HashMap<u32, Vec<u32>>) -> Result<Vec<Ve
 }
 
 pub fn run(context: &mut Context) -> DayResult {
-    // Part 1
-    let adj = parse(context, context.input)?;
+    let adj = parse(context)?;
     let grid = create_grid(context, &adj)?;
-    if grid.len() % 2 == 0 {
-        return Err(context.err_generic(format!(
-            "light grid has even side length {}, does not have center",
-            grid.len()
-        )));
+    if context.should_run_part1() {
+        if grid.len() % 2 == 0 {
+            return Err(context.err_generic(format!(
+                "light grid has even side length {}, does not have center",
+                grid.len()
+            )));
+        }
+        context.result(grid[grid.len() / 2][grid.len() / 2])?;
     }
-    context.result(grid[grid.len() / 2][grid.len() / 2])?;
 
     // Part 2
-    let len = grid.len() as i32;
-    let coords_of = |light: u32| {
-        grid.iter()
-            .enumerate()
-            .find_map(|(i, row)| {
-                row.iter()
-                    .enumerate()
-                    .find_map(|(j, &l)| (l == light).then_some((i as i32, j as i32)))
-            })
-            .ok_or_else(|| context.err_generic(format!("light {} not found", light)))
-    };
-    let coordinates: Coords3 = [(0, 0), coords_of(1)?, coords_of(2)?, coords_of(3)?];
-    let target_coordinates: Coords3 = match context.run_type {
-        RunType::Examples => [(0, 0), (11, 20), (10, 22), (12, 20)],
-        RunType::Full => [(0, 0), (47, 30), (29, 59), (56, 35)],
-    };
-    let target: u32 = match context.run_type {
-        RunType::Examples => 7,
-        RunType::Full => 2026,
-    };
-    // Try all possible combinations of rotation (0/90/180/270 deg) and transposition (true/false)
-    // Since it's our grid that's wrong, the transformations are always applied in order, from map coords to real coords:
-    //   transpose -> rotate -> translate
-    for rotation in 0..4 {
-        for transposed in [false, true] {
-            let transform = |mut coords: Coords, translate: Coords| {
-                if transposed {
-                    swap(&mut coords.0, &mut coords.1);
-                }
-                match rotation {
-                    0 => {},
-                    1 => {
+    if context.should_run_part2() {
+        let len = grid.len() as i32;
+        let coords_of = |light: u32| {
+            grid.iter()
+                .enumerate()
+                .find_map(|(i, row)| {
+                    row.iter()
+                        .enumerate()
+                        .find_map(|(j, &l)| (l == light).then_some((i as i32, j as i32)))
+                })
+                .ok_or_else(|| context.err_generic(format!("light {} not found", light)))
+        };
+        let coordinates: Coords3 = [(0, 0), coords_of(1)?, coords_of(2)?, coords_of(3)?];
+        let target_coordinates: Coords3 = match context.run_type {
+            RunType::Examples => [(0, 0), (11, 20), (10, 22), (12, 20)],
+            RunType::Full => [(0, 0), (47, 30), (29, 59), (56, 35)],
+        };
+        let target: u32 = match context.run_type {
+            RunType::Examples => 7,
+            RunType::Full => 2026,
+        };
+        // Try all possible combinations of rotation (0/90/180/270 deg) and transposition (true/false)
+        // Since it's our grid that's wrong, the transformations are always applied in order, from map coords to real coords:
+        //   transpose -> rotate -> translate
+        for rotation in 0..4 {
+            for transposed in [false, true] {
+                let transform = |mut coords: Coords, translate: Coords| {
+                    if transposed {
                         swap(&mut coords.0, &mut coords.1);
-                        coords.1 = len - coords.1 - 1;
-                    },
-                    2 => {
-                        coords.0 = len - coords.0 - 1;
-                        coords.1 = len - coords.1 - 1;
-                    },
-                    3 => {
-                        swap(&mut coords.0, &mut coords.1);
-                        coords.0 = len - coords.0 - 1;
-                    },
-                    _ => panic!("unknown rotation {rotation}"),
+                    }
+                    match rotation {
+                        0 => {}
+                        1 => {
+                            swap(&mut coords.0, &mut coords.1);
+                            coords.1 = len - coords.1 - 1;
+                        }
+                        2 => {
+                            coords.0 = len - coords.0 - 1;
+                            coords.1 = len - coords.1 - 1;
+                        }
+                        3 => {
+                            swap(&mut coords.0, &mut coords.1);
+                            coords.0 = len - coords.0 - 1;
+                        }
+                        _ => panic!("unknown rotation {rotation}"),
+                    };
+                    coords.0 += translate.0;
+                    coords.1 += translate.1;
+                    coords
                 };
-                coords.0 += translate.0;
-                coords.1 += translate.1;
-                coords
-            };
 
-            // Align anchor (light 1) by translation for the current rotation/transposition
-            let anchor = transform(coordinates[1], (0, 0));
-            let translation = (target_coordinates[1].0 - anchor.0, target_coordinates[1].1 - anchor.1);
-            // Check if the other 2 lights, with the same transformation applied, line up
-            if transform(coordinates[2], translation) == target_coordinates[2]
-                && transform(coordinates[3], translation) == target_coordinates[3]
-            {
-                let result = transform(coords_of(target)?, translation);
-                context.result(format!("{},{}", result.0, result.1))?;
-                return Ok(());
+                // Align anchor (light 1) by translation for the current rotation/transposition
+                let anchor = transform(coordinates[1], (0, 0));
+                let translation = (target_coordinates[1].0 - anchor.0, target_coordinates[1].1 - anchor.1);
+                // Check if the other 2 lights, with the same transformation applied, line up
+                if transform(coordinates[2], translation) == target_coordinates[2]
+                    && transform(coordinates[3], translation) == target_coordinates[3]
+                {
+                    let result = transform(coords_of(target)?, translation);
+                    context.result(format!("{},{}", result.0, result.1))?;
+                    return Ok(());
+                }
             }
         }
-    }
 
-    Err(context.err_generic("no solution found"))
+        Err(context.err_generic("no solution found"))
+    } else {
+        Ok(())
+    }
 }

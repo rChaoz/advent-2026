@@ -159,8 +159,9 @@ fn least_multiple(a: u32, b: u32) -> u32 {
     (a * b) / largest_divisor(a, b)
 }
 
-fn parse<'a>(context: &Context, input: &'a str) -> Result<Vec<Instruction<'a>>, DayError> {
-    input
+fn parse<'a>(context: &Context<'a>) -> Result<Vec<Instruction<'a>>, DayError> {
+    context
+        .input
         .lines()
         .enumerate()
         .map(|(i, line)| {
@@ -307,16 +308,20 @@ fn solve_system(equations: Vec<Equation>, target: &str) -> Option<(i32, i32)> {
 }
 
 pub fn run(context: &mut Context) -> DayResult {
-    let instructions = parse(context, context.input)?;
+    let instructions = parse(context)?;
 
     // Part 1
-    let result = apply_instructions(context, &instructions, "SHOVEL")?;
-    context.result(format!("{},{}", result.0, result.1))?;
+    if context.should_run_part1() {
+        let result = apply_instructions(context, &instructions, "SHOVEL")?;
+        context.result(format!("{},{}", result.0, result.1))?;
+    }
 
     // Part 2 - convert instructions to a system of equations
-    let result = solve_system(instructions.into_iter().map(Equation::from).collect(), "X")
-        .ok_or_else(|| context.err_generic("no solution found"))?;
-    context.result(format!("{},{}", result.0, result.1))?;
+    if context.should_run_part2() {
+        let result = solve_system(instructions.into_iter().map(Equation::from).collect(), "X")
+            .ok_or_else(|| context.err_generic("no solution found"))?;
+        context.result(format!("{},{}", result.0, result.1))?;
+    }
 
     Ok(())
 }

@@ -1,0 +1,11 @@
+examples:
+  - input: obbvb
+    part1: 16
+  - input: roygbv
+    part1: 11
+  - input: vbgyor
+    part1: 30
+  - input: vvvvvv
+    part1: 35
+  - input: rybryb
+    part2: 32

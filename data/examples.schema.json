@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "examples": {
+      "type": "array",
+      "description": "List of examples for the day",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "input": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "$comment": "Disallow blank inputs",
+            "pattern": "\\S",
+            "description": "Input data for this example"
+          },
+          "part1": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ],
+            "description": "Expected output for part 1"
+          },
+          "part2": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ],
+            "description": "Expected output for part 2"
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "$comment": "Require at least one of part1, part2",
+        "not": {
+          "properties": {
+            "part1": { "type": "null" },
+            "part2": { "type": "null" }
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "examples"
+  ]
+}

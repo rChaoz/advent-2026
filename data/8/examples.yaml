@@ -1,0 +1,7 @@
+examples:
+  - input: |
+      Seed: abcde
+      Password start: 60
+      Password length: 8
+    part1: dceacbed
+    part2: edebcaac

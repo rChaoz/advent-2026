@@ -1,7 +1,7 @@
-use std::collections::HashSet;
-use std::ops::Add;
 use crate::{Context, DayError, DayResult};
 use displaythis::Display;
+use std::collections::HashSet;
+use std::ops::Add;
 use std::str::FromStr;
 
 pub const NAME: &str = "Rhythmic Factory";
@@ -88,8 +88,8 @@ impl FromStr for Button {
     }
 }
 
-fn parse(context: &Context, input: &str) -> Result<Vec<Button>, DayError> {
-    let mut lines = input.lines();
+fn parse(context: &Context) -> Result<Vec<Button>, DayError> {
+    let mut lines = context.input.lines();
     let line = lines.next().unwrap();
     if lines.next().is_some() {
         Err(context.err_invalid_input(1, 0, "expected single line of input"))
@@ -104,7 +104,7 @@ fn parse(context: &Context, input: &str) -> Result<Vec<Button>, DayError> {
     }
 }
 
-fn result<'a>(context: &mut Context, collection: impl IntoIterator<Item=&'a u32>) -> DayResult {
+fn result<'a>(context: &mut Context, collection: impl IntoIterator<Item = &'a u32>) -> DayResult {
     context.result(collection.into_iter().copied().reduce(u32::add).unwrap())
 }
 
@@ -131,15 +131,19 @@ fn solve_max_value(acc: &mut HashSet<u32>, buttons: &[Button], value: u32, max_v
 
 pub fn run(context: &mut Context) -> DayResult {
     // Part 1
-    let buttons = parse(context, context.input)?;
-    let mut nums: HashSet<u32> = HashSet::new();
-    solve_n_presses(&mut nums, &buttons, 0, 3);
-    result(context, &nums)?;
+    let buttons = parse(context)?;
+    if context.should_run_part1() {
+        let mut nums: HashSet<u32> = HashSet::new();
+        solve_n_presses(&mut nums, &buttons, 0, 3);
+        result(context, &nums)?;
+    }
 
     // Part 2
-    nums.clear();
-    solve_max_value(&mut nums, &buttons, 0, 9999);
-    result(context, &nums)?;
+    if context.should_run_part2() {
+        let mut nums: HashSet<u32> = HashSet::new();
+        solve_max_value(&mut nums, &buttons, 0, 9999);
+        result(context, &nums)?;
+    }
 
     Ok(())
 }

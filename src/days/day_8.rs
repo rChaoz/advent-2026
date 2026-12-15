@@ -17,9 +17,9 @@ struct PasswordPart {
     target_start: Option<usize>,
 }
 
-fn parse<'a>(context: &Context, input: &'a str) -> Result<(&'a str, usize, usize), DayError> {
+fn parse<'a>(context: &Context<'a>) -> Result<(&'a str, usize, usize), DayError> {
     let captured = PATTERN
-        .captures(input)
+        .captures(context.input)
         .ok_or_else(|| context.err_invalid_input(0, 0, "input does not match expected format"))?;
     Ok((
         captured.get(1).unwrap().as_str(),
@@ -133,17 +133,21 @@ fn resolve_password_segment(seed: &str, parts: &Vec<PasswordPart>, mut start: us
 }
 
 pub fn run(context: &mut Context) -> DayResult {
-    let (seed, mut start, length) = parse(context, context.input)?;
+    let (seed, start, length) = parse(context)?;
 
     // Part 1
-    let password = create_password(context, seed, start + length);
-    context.result(&password[start..start + length])?;
+    if context.should_run_part1() {
+        let password = create_password(context, seed, start + length);
+        context.result(&password[start..start + length])?;
+    }
 
     // Part 2
-    start += 100000000000000;
-    let parts = create_password_parts(seed.len(), start + length);
-    let password = resolve_password_segment(seed, &parts, start, length);
-    context.result(password)?;
+    if context.should_run_part2() {
+        let start = start + 100000000000000;
+        let parts = create_password_parts(seed.len(), start + length);
+        let password = resolve_password_segment(seed, &parts, start, length);
+        context.result(password)?;
+    }
 
     Ok(())
 }
