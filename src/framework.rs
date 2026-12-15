@@ -397,3 +397,100 @@ fn read_input_optional(path: &Path) -> Result<Option<String>, RunError> {
 fn read_input(path: &Path) -> Result<String, RunError> {
     read_input_optional(path)?.ok_or_else(|| RunError::DataError(format!("file {path:?} was not found")))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::assert_matches;
+
+    fn execute(run: DayRun, input: &str, part: Part, example: Option<&Example>) -> (Result<bool, RunError>, String) {
+        let day = DayInfo { name: "test", run };
+        let mut output = Vec::new();
+        let result = execute_day(&day, input, "test", part, example, &mut output);
+        (result, String::from_utf8(output).unwrap())
+    }
+
+    #[test]
+    fn runs_and_checks_example_results() {
+        fn day(context: &mut Context) -> DayResult {
+            if context.should_run_part1() {
+                context.result("one")?;
+            }
+            if context.should_run_part2() {
+                context.result("two")?;
+            }
+            Ok(())
+        }
+
+        let both = Example {
+            input: "input".to_owned(),
+            part1: Some("one".to_owned()),
+            part2: Some("two".to_owned()),
+        };
+        let (result, output) = execute(day, "input", Part::Both, Some(&both));
+        assert!(result.unwrap());
+        assert_eq!(output, "Part 1 result: one - correct!\nPart 2 result: two - correct!\n");
+
+        let part2 = Example {
+            input: "input".to_owned(),
+            part1: None,
+            part2: Some("three".to_owned()),
+        };
+        let (result, output) = execute(day, "input", Part::Two, Some(&part2));
+        assert!(!result.unwrap());
+        assert_eq!(output, "Part 2 result: two - incorrect, should be three\n");
+    }
+
+    #[test]
+    fn checks_result_counts() {
+        fn no_results(_: &mut Context) -> DayResult {
+            Ok(())
+        }
+
+        fn too_many_results(context: &mut Context) -> DayResult {
+            context.result("one")?;
+            context.result("two")?;
+            context.result("three")
+        }
+
+        assert_matches!(
+            execute(no_results, "input", Part::One, None).0,
+            Err(RunError::InvalidResultCount { call_count: 0, .. })
+        );
+        assert_matches!(
+            execute(too_many_results, "input", Part::Both, None).0,
+            Err(RunError::InvalidResultCount { call_count: 3, .. })
+        );
+    }
+
+    #[test]
+    fn checks_input_not_blank() {
+        fn day(_: &mut Context) -> DayResult {
+            unreachable!();
+        }
+
+        assert_matches!(execute(day, " \n", Part::One, None).0, Err(RunError::DataError(_)));
+    }
+
+    #[test]
+    fn handles_day_errors() {
+        fn err_generic(context: &mut Context) -> DayResult {
+            Err(context.err_generic("failed"))
+        }
+
+        fn err_invalid_input(context: &mut Context) -> DayResult {
+            Err(context.err_invalid_input(1, 5, ":("))
+        }
+
+        assert_matches!(
+            execute(err_generic, "line 1\nline 2 !!!", Part::One, None).0,
+            Err(RunError::ExecutionError(DayError(DayErrorKind::GenericError(_))))
+        );
+
+        assert_matches!(
+            execute(err_invalid_input, "line 1\nline 2 !!!", Part::One, None).0,
+            Err(RunError::ExecutionError(DayError(DayErrorKind::InvalidInput { line: 1, column: 5, message, line_content })))
+            if message == ":(" && line_content == "line 2 !!!"
+        );
+    }
+}
