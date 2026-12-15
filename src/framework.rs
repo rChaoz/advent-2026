@@ -1,6 +1,5 @@
-use crate::Part::{Both, One};
-use crate::RunType::{Examples, Full};
 use crate::days::DAYS;
+use crate::examples::{Example, parse_examples};
 use io_tee::TeeWriter;
 use std::fmt::{Debug, Display};
 use std::fs::File;
@@ -21,6 +20,7 @@ pub enum RunType {
 #[derive(PartialEq, Eq, Debug, Copy, Clone)]
 pub enum Part {
     One,
+    Two,
     Both,
 }
 
@@ -37,7 +37,8 @@ pub struct DayError(DayErrorKind);
 
 #[derive(Debug, Error)]
 enum DayErrorKind {
-    #[error("invalid input at line {line}:{column}: {message}\n\n{line_content}\n{indicator}", indicator = " ".repeat(*.column as usize) + "^")]
+    #[error("invalid input at line {line}:{column}: {message}\n\n{line_content}\n{indicator}", indicator = " ".repeat(*.column as usize) + "^"
+    )]
     InvalidInput {
         line: usize,
         column: usize,
@@ -50,31 +51,28 @@ enum DayErrorKind {
 
     // Mapped directly to RunError, display not used
     #[error("internal error: {self:?}")]
-    InvalidResultCount { call_count: u8, part: Part },
+    InvalidResultCount { call_count: u32, part: Part },
 
     #[error("internal error: {self:?}")]
     IoError(String),
 
     #[error("internal error: {self:?}")]
     ImplementationFault(String),
-
-    #[error("internal control flow: part one finished")]
-    PartOneFinished,
 }
 
 pub struct Context<'a> {
     /// Problem input
     pub input: &'a str,
-    /// Optional second example input, only populated in examples mode
-    pub example2: Option<&'a str>,
-    /// Whether running just part 1 or both parts
+    /// Which part(s) are running; prefer `should_run_partX()` rather than checking this directly
     pub part: Part,
     /// Whether running an example or the full input.
     /// Should generally not be used, unless the problem statement clearly differs between the two.
     pub run_type: RunType,
 
     day: &'a DayInfo,
-    result_count: u8,
+    result_count: u32,
+    expected_results: [Option<&'a str>; 2],
+    correct: bool,
     output: &'a mut dyn Write,
 }
 
@@ -86,22 +84,28 @@ pub enum RunError {
     #[error("Execution error: {0}")]
     ExecutionError(#[source] DayError),
 
+    #[error("No examples apply to {}", match .0 {
+        Part::One => "part 1",
+        Part::Two => "part 2",
+        Part::Both => "both parts",
+    })]
+    NoExamples(Part),
+
+    #[error("Wrong answer(s) for examples")]
+    IncorrectResult,
+
     #[error("Data error: {0}")]
     DataError(String),
 
     #[error(
-        "Implementation fault: day function called context.result() {count} when running {expected}",
-        count = if *.call_count == 1 {
-            "once".to_owned()
-        } else {
-            format!("{} times", call_count)
-        },
+        "Implementation fault: day function called context.result() {call_count} times when running {expected}",
         expected = match .part {
-            One => "part 1, expected one call",
-            Both => "both parts, expected two calls",
+            Part::One => "part 1",
+            Part::Two => "part 2",
+            Part::Both => "both parts",
         },
     )]
-    InvalidResultCount { call_count: u8, part: Part },
+    InvalidResultCount { call_count: u32, part: Part },
 
     #[error("Implementation fault: {0}")]
     ImplementationFault(String),
@@ -113,46 +117,79 @@ impl From<DayError> for RunError {
             DayErrorKind::InvalidResultCount { call_count, part } => Self::InvalidResultCount { call_count, part },
             DayErrorKind::IoError(error) => Self::DataError(error),
             DayErrorKind::ImplementationFault(message) => Self::ImplementationFault(message),
-            DayErrorKind::PartOneFinished => panic!("part-one completion signal escaped the runner"),
             other => Self::ExecutionError(DayError(other)),
         }
     }
 }
 
 impl Context<'_> {
-    /// Provide the final result, must be called twice by the day function (once for each part).
-    /// In [part](self.part) one mode, propagate the first call with `?` to stop before part two runs.
+    /// Guard for running part 1 solution; returns `false` when running a part 2-only example
+    pub fn should_run_part1(&self) -> bool {
+        matches!(self.part, Part::One | Part::Both)
+    }
+
+    /// Guard for running part 2 solution; returns `false` when running a part 1-only example
+    pub fn should_run_part2(&self) -> bool {
+        matches!(self.part, Part::Two | Part::Both)
+    }
+
+    /// Provide the final result for the current part. Calls to this method should be made only once per part and guarded by
+    /// [`if context.should_run_part1()`](Context::should_run_part1) or [`if context.should_run_part2()`](Context::should_run_part2).
     pub fn result<T: Display>(&mut self, result: T) -> Result<(), DayError> {
+        fn to_day_err(error: std::io::Error) -> DayError {
+            DayError(DayErrorKind::IoError(format!("could not write output: {error}")))
+        }
+
         self.result_count += 1;
-        if self.result_count > 2 {
-            return Err(DayError(DayErrorKind::InvalidResultCount {
+        let index = match self.part {
+            Part::One => {
+                if self.result_count > 1 {
+                    Err(())
+                } else {
+                    Ok(0)
+                }
+            }
+            Part::Two => {
+                if self.result_count > 1 {
+                    Err(())
+                } else {
+                    Ok(1)
+                }
+            }
+            Part::Both => {
+                if self.result_count > 2 {
+                    Err(())
+                } else {
+                    Ok(self.result_count as usize - 1)
+                }
+            }
+        }
+        .map_err(|_| {
+            DayError(DayErrorKind::InvalidResultCount {
                 call_count: self.result_count,
                 part: self.part,
-            }));
+            })
+        })?;
+
+        let result = result.to_string();
+        write!(self.output, "Part {} result: {result}", index + 1).map_err(to_day_err)?;
+        if self.run_type == RunType::Examples {
+            if let Some(expected) = self.expected_results[index]
+                && result != expected
+            {
+                self.correct = false;
+                write!(self.output, " - incorrect, should be {expected}").map_err(to_day_err)?;
+            } else {
+                write!(self.output, " - correct!").map_err(to_day_err)?;
+            }
         }
-        // Avoid printing in case the PartOneFinished error is swallowed
-        if self.part != One || self.result_count != 2 {
-            writeln!(self.output, "Part {} result: {}", self.result_count, result)
-                .map_err(|error| DayError(DayErrorKind::IoError(format!("could not write output: {error}"))))?;
-        }
-        if self.part == One && self.result_count == 1 {
-            Err(DayError(DayErrorKind::PartOneFinished))
-        } else {
-            Ok(())
-        }
+        writeln!(self.output).map_err(to_day_err)?;
+        Ok(())
     }
 
     /// Marks invalid input found at given 0-indexed line and column.
-    ///
-    /// Considers `self.input` to be the input, _except_ if `self.example2` is `Some`
-    /// and `context.result()` has been called, allowing to report errors in the second example.
     pub fn err_invalid_input(&self, line: usize, column: usize, message: impl Into<String>) -> DayError {
-        let input = if self.result_count > 0 {
-            self.example2.unwrap_or(self.input)
-        } else {
-            self.input
-        };
-        let lines = input.lines().collect::<Vec<_>>();
+        let lines = self.input.lines().collect::<Vec<_>>();
         if line >= lines.len() {
             return DayError(DayErrorKind::ImplementationFault(format!(
                 "context.err_invalid_input() called with line {line} out of bounds: must be between 0 and {}",
@@ -180,12 +217,12 @@ impl Context<'_> {
     }
 }
 
-/// Runs the solution for the given 1-indexed day number (1-12).
-/// * `day` - day number (1-12)
-/// * `part` - which part to run (1, 2 or both - 3)
+/// Runs the solution for the given 1-indexed day number.
+/// * `day` - day number from 1 through the number of registered days
+/// * `part` - which part to run (1, 2 or both)
 /// * `run_type` - whether to run on the example code or full input
 ///
-/// Returns `OK` if successful, a plain string error message if `day` is invalid (0 or out of range).
+/// Returns `Ok` if successful, or an error if `day` is invalid or execution fails.
 pub fn run_single(day: u8, part: Part, run_type: RunType) -> Result<(), RunError> {
     if day != 0
         && let Some(day_info) = DAYS.get(day as usize - 1)
@@ -203,83 +240,145 @@ pub fn run_single(day: u8, part: Part, run_type: RunType) -> Result<(), RunError
 /// Runs the solution for all days.
 /// * `run_type` - whether to run on the example code or full input
 ///
-/// Stops if a day fails, meaning does not call [`Context.result()`](Context::result)
+/// Stops at the first failing day.
 pub fn run_all(run_type: RunType) -> Result<(), RunError> {
     println!("\nRunning all days\n\n");
     for (day, day_info) in DAYS.iter().enumerate() {
         let day = (day + 1) as u8;
         println!("# Day {}: {}", day, day_info.name);
-        run_day(day, day_info, Both, run_type)?;
+        run_day(day, day_info, Part::Both, run_type)?;
     }
     Ok(())
 }
 
 fn run_day(day_num: u8, day: &DayInfo, part: Part, run_type: RunType) -> Result<(), RunError> {
     let path = Path::new("data").join(day_num.to_string());
-    let example_path = path.join("example.txt");
-    let example2_path = path.join("example2.txt");
-    let input_path = path.join("input.txt");
-    let input_path = match run_type {
-        Examples => example_path,
-        Full => input_path,
-    };
-    let input = read_input(&input_path)?;
-    if input.trim().is_empty() {
-        return Err(RunError::DataError(format!("input file {input_path:?} is blank")));
-    }
-    let example2 = match run_type {
-        Examples => read_input_optional(&example2_path)?,
-        Full => None,
-    };
-    if let Some(content) = &example2
-        && content.trim().is_empty()
-    {
-        return Err(RunError::DataError(format!("input file {example2_path:?} is blank")));
-    }
+    let time = Instant::now();
+    let mut stdout = stdout();
+    match run_type {
+        RunType::Examples => {
+            let yaml_path = path.join("examples.yaml");
+            let examples = parse_examples(&read_input(&yaml_path)?)?;
+            println!("## Running examples");
 
-    let mut output: Box<dyn Write> = match run_type {
-        Examples => Box::new(stdout()),
-        Full => {
+            let mut ran = false;
+            let mut correct = true;
+            for (index, example) in examples.into_iter().enumerate() {
+                // If part is both but example only works for part 1/2, we should only run that part
+                let actual_part = match part {
+                    Part::One if example.part1.is_some() => Part::One,
+                    Part::Two if example.part2.is_some() => Part::Two,
+                    Part::Both => {
+                        if example.part1.is_some() && example.part2.is_some() {
+                            Part::Both
+                        } else if example.part1.is_some() {
+                            Part::One
+                        } else if example.part2.is_some() {
+                            Part::Two
+                        } else {
+                            continue;
+                        }
+                    }
+                    _ => continue,
+                };
+                println!(
+                    "### Example {}{}",
+                    index + 1,
+                    if part == actual_part {
+                        ""
+                    } else {
+                        match actual_part {
+                            Part::One => " - part 1",
+                            Part::Two => " - part 2",
+                            Part::Both => unreachable!(),
+                        }
+                    }
+                );
+                ran = true;
+                correct &= execute_day(
+                    day,
+                    &example.input,
+                    &format!("examples.yaml - example {}", index + 1),
+                    actual_part,
+                    Some(&example),
+                    &mut stdout,
+                )?;
+            }
+
+            if !ran {
+                return Err(RunError::NoExamples(part));
+            } else if !correct {
+                return Err(RunError::IncorrectResult);
+            }
+        }
+
+        RunType::Full => {
+            let input_path = path.join("input.txt");
+            let input = read_input(&input_path)?;
+            if input.trim().is_empty() {
+                return Err(RunError::DataError(format!("input file {input_path:?} is blank")));
+            }
             let output_path = path.join("output.txt");
             let output_file = File::create(&output_path)
                 .map_err(|err| RunError::DataError(format!("could not create output file {output_path:?}: {err}")))?;
-            Box::new(TeeWriter::new(output_file, stdout()))
+            let mut output = TeeWriter::new(output_file, stdout);
+            match part {
+                Part::One => println!("## Running part 1"),
+                Part::Two => println!("## Running part 2"),
+                Part::Both => println!("## Running both parts"),
+            }
+
+            execute_day(day, &input, "input.txt", part, None, &mut output)?;
         }
-    };
+    }
+    println!("### done in {:?}\n", time.elapsed());
+    Ok(())
+}
+
+fn execute_day(
+    day: &DayInfo,
+    input: &str,
+    input_source: &str,
+    part: Part,
+    example: Option<&Example>,
+    output: &mut dyn Write,
+) -> Result<bool, RunError> {
+    if input.trim().is_empty() {
+        return Err(RunError::DataError(format!(
+            "input must not be blank in {input_source}"
+        )));
+    }
     let mut context = Context {
-        input: &input,
-        example2: example2.as_deref(),
+        input,
         part,
-        run_type,
+        run_type: match example {
+            Some(_) => RunType::Examples,
+            None => RunType::Full,
+        },
         day,
         result_count: 0,
-        output: &mut output,
+        expected_results: match example {
+            Some(e) => [e.part1.as_deref(), e.part2.as_deref()],
+            None => [None, None],
+        },
+        correct: true,
+        output,
     };
 
-    match context.part {
-        One => println!("## Running part 1"),
-        Both => println!("## Running both parts"),
-    }
-    let time = Instant::now();
-    let result = (context.day.run)(&mut context);
-    // Marker error to prevent part 2 from running in part 1 mode, ignore it
-    if let Err(DayError(DayErrorKind::PartOneFinished)) = result {
-    } else {
-        result?;
-    }
-    match context.part {
-        One | Both if context.result_count == 0 || context.result_count > 2 => Err(RunError::InvalidResultCount {
-            call_count: context.result_count,
-            part: context.part,
-        }),
-        Both if context.result_count == 1 => Err(RunError::InvalidResultCount {
-            call_count: context.result_count,
-            part: context.part,
-        }),
-        _ => {
-            println!("### done in {:?}\n", time.elapsed());
-            Ok(())
+    (context.day.run)(&mut context)?;
+
+    if context.result_count
+        != match part {
+            Part::One | Part::Two => 1,
+            Part::Both => 2,
         }
+    {
+        Err(RunError::InvalidResultCount {
+            call_count: context.result_count,
+            part,
+        })
+    } else {
+        Ok(context.correct)
     }
 }
 

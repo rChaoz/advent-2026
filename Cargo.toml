@@ -10,3 +10,5 @@ thiserror = "2.0.21"
 displaythis = "1.0.23"
 itertools = "0.15.0"
 regex = "1.13.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_yaml = "0.9"

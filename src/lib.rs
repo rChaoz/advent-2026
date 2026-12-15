@@ -1,4 +1,5 @@
 mod days;
+mod examples;
 mod framework;
 
 pub use framework::{Context, DayError, DayInfo, DayResult, DayRun, Part, RunError, RunType};
