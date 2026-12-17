@@ -1,4 +1,5 @@
 use crate::{Context, DayError, DayResult, RunType};
+#[cfg_attr(not(debug_assertions), allow(unused))]
 use itertools::Itertools;
 use std::collections::HashMap;
 use std::mem::swap;

@@ -29,6 +29,7 @@ fn parse<'a>(context: &Context<'a>) -> Result<(&'a str, usize, usize), DayError>
 }
 
 /// Create the password following instructions
+#[cfg_attr(not(debug_assertions), allow(unused))]
 fn create_password(context: &Context, seed: &str, length: usize) -> String {
     let mut password = seed.to_owned();
     let mut n = 1;
