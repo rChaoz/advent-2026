@@ -1,5 +1,5 @@
-use std::cmp::Ordering;
 use crate::{Context, DayError, DayResult};
+use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 
 pub const NAME: &str = "Icy Expanse";
@@ -42,7 +42,7 @@ fn parse(context: &Context) -> Result<Vec<(Region, Positions, Positions)>, DayEr
             if let Some(existing) = region.first()
                 && row.len() != existing.len()
             {
-                return Err(context.err_invalid_input(i, 0, "inconsistent row width in region"));
+                return Err(context.err_invalid_input(i, 0, "inconsistent row length in region"));
             }
             region.push(row);
         }
@@ -114,7 +114,9 @@ impl PartialEq for Entry {
 impl Ord for Entry {
     fn cmp(&self, other: &Self) -> Ordering {
         // Reverse because using max-heap, but we want the minimum distance
-        (self.distance + self.remaining).cmp(&(other.distance + other.remaining)).reverse()
+        (self.distance + self.remaining)
+            .cmp(&(other.distance + other.remaining))
+            .reverse()
     }
 }
 
@@ -156,30 +158,33 @@ fn broadcast_find_shelter(region: &Region, shelters: &Positions, starts: &Positi
     }]);
     let mut reached = HashMap::from([(starts.clone(), 0u32)]);
     while let Some(Entry { robots, distance, .. }) = queue.pop() {
-        if let Some(&d) = reached.get(&robots) && d < distance {
+        if let Some(&d) = reached.get(&robots)
+            && d < distance
+        {
             // already reached this position with a better distance
             continue;
         }
         let distance = distance + 1;
         for (dx, dy) in DIRS {
-            let next = robots.iter().map(|&(x, y)| {
-                let nx = x as i32 + dx;
-                let ny = y as i32 + dy;
-                if nx < 0 || ny < 0 || nx >= region[0].len() as i32 || ny >= region.len() as i32 {
-                    return (x, y);
-                }
-                let nx = nx as usize;
-                let ny = ny as usize;
-                if region[ny][nx] {
-                    (nx, ny)
-                } else {
-                    (x, y)
-                }
-            }).collect::<Vec<_>>();
+            let next = robots
+                .iter()
+                .map(|&(x, y)| {
+                    let nx = x as i32 + dx;
+                    let ny = y as i32 + dy;
+                    if nx < 0 || ny < 0 || nx >= region[0].len() as i32 || ny >= region.len() as i32 {
+                        return (x, y);
+                    }
+                    let nx = nx as usize;
+                    let ny = ny as usize;
+                    if region[ny][nx] { (nx, ny) } else { (x, y) }
+                })
+                .collect::<Vec<_>>();
             if next == *shelters {
                 return Ok(distance);
             }
-            if let Some(&d) = reached.get(&next) && d <= distance {
+            if let Some(&d) = reached.get(&next)
+                && d <= distance
+            {
                 // already queued this position with the same distance or less
                 continue;
             }
